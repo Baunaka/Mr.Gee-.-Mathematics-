@@ -1,0 +1,631 @@
+
+"use strict";
+
+// MR. GEE SOLUTIONS - STUDENT APPLICATION
+const $ = (id) => document.getElementById(id);
+const main = document.querySelector("main");
+
+let config = {};
+let currentUser = null;
+let premium = false;
+let activeTab = "home";
+let selectedQuestions = [];
+let deviceToken = localStorage.getItem("mrGeeDeviceToken");
+
+if (!deviceToken) {
+  const bytes = new Uint8Array(32);
+  crypto.getRandomValues(bytes);
+  deviceToken = Array.from(bytes, b => b.toString(16).padStart(2, "0")).join("");
+  localStorage.setItem("mrGeeDeviceToken", deviceToken);
+}
+
+const escapeHTML = value =>
+  String(value ?? "").replace(/[&<>"']/g, c => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;",
+    '"': "&quot;", "'": "&#39;"
+  })[c]);
+
+async function api(url, options = {}) {
+  const response = await fetch(url, {
+    credentials: "same-origin",
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...(options.headers || {})
+    }
+  });
+
+  const data = await response.json().catch(() => ({}));
+
+  if (!response.ok) {
+    throw new Error(data.error || "Something went wrong.");
+  }
+
+  return data;
+}
+
+function notify(message) {
+  alert(message);
+}
+
+function injectDesign() {
+  const style = document.createElement("style");
+  style.textContent = `
+    .app-panel{background:white;border:1px solid #dce4ed;
+      border-radius:15px;padding:20px;margin:15px 0}
+    .app-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:13px}
+    .app-btn{background:#175e9b;color:white;border:0;padding:11px 16px;
+      border-radius:9px;font-weight:700;cursor:pointer;margin:4px}
+    .app-btn.secondary{background:#edf3f8;color:#102c50}
+    .app-btn:disabled{opacity:.5}
+    .app-nav{display:flex;gap:7px;flex-wrap:wrap;margin:15px 0}
+    .app-nav button{border:1px solid #dce4ed;background:white;
+      padding:10px 13px;border-radius:9px;cursor:pointer}
+    .app-nav button.active{background:#102c50;color:white}
+    .app-field{display:flex;flex-direction:column;gap:6px;margin:12px 0}
+    .app-field input,.app-field select,.app-field textarea{
+      padding:12px;border:1px solid #dce4ed;border-radius:9px;width:100%}
+    .app-result{background:#f1f6fb;border-radius:10px;padding:15px;margin:12px 0}
+    .app-note{white-space:pre-wrap;line-height:1.7}
+    .app-question{padding:15px;border:1px solid #dce4ed;border-radius:12px;margin:12px 0}
+    .app-muted{color:#65758a;font-size:13px}
+    .app-price{font-size:27px;font-weight:800;color:#102c50}
+    .app-error{color:#b42318}
+    .app-success{color:#167344}
+    @media(max-width:480px){.app-panel{padding:14px}}
+  `;
+  document.head.appendChild(style);
+}
+
+function page(content) {
+  main.innerHTML = content;
+}
+
+function showLoading(message = "Loading...") {
+  page(`<section class="app-panel"><h2>${escapeHTML(message)}</h2></section>`);
+}
+
+async function loadConfig() {
+  config = await api("/api/config");
+}
+
+function authScreen(mode = "login") {
+  const register = mode === "register";
+
+  page(`
+    <section class="hero">
+      <p class="eyebrow">PNG SECONDARY EDUCATION</p>
+      <h1>MR. GEE SOLUTIONS</h1>
+      <p>Learn • Understand • Practise • Succeed</p>
+      <p>Grades 9–12 | All curriculum subjects</p>
+    </section>
+
+    <section class="app-panel">
+      <h2>${register ? "Create student account" : "Student login"}</h2>
+      <p class="app-muted">Your learning journey starts here.</p>
+
+      <form id="authForm">
+        ${register ? `
+          <label class="app-field">Full name
+            <input name="name" required minlength="2">
+          </label>` : ""}
+
+        <label class="app-field">Email address
+          <input name="email" type="email" required>
+        </label>
+
+        <label class="app-field">Password
+          <input name="password" type="password" required minlength="10">
+        </label>
+
+        <button class="app-btn" type="submit">
+          ${register ? "Register" : "Login"}
+        </button>
+      </form>
+
+      <p>
+        ${register ? "Already registered?" : "New student?"}
+        <button class="app-btn secondary" id="switchAuth">
+          ${register ? "Login here" : "Create account"}
+        </button>
+      </p>
+
+      <p class="app-muted">
+        Each student account is registered to one device.
+        Keep your login details secure.
+      </p>
+    </section>
+  `);
+
+  $("switchAuth").onclick = () =>
+    authScreen(register ? "login" : "register");
+
+  $("authForm").onsubmit = async e => {
+    e.preventDefault();
+
+    const values = Object.fromEntries(new FormData(e.target));
+
+    try {
+      const data = await api(
+        register ? "/api/register" : "/api/login",
+        {
+          method: "POST",
+          body: JSON.stringify({
+            ...values,
+            deviceToken
+          })
+        }
+      );
+
+      currentUser = data.user;
+      await loadDashboard();
+    } catch (error) {
+      notify(error.message);
+    }
+  };
+}
+
+function dashboardShell() {
+  page(`
+    <section class="hero">
+      <p class="eyebrow">YOUR LEARNING PLATFORM</p>
+      <h1>Welcome, ${escapeHTML(currentUser.name)}</h1>
+      <p>Mr. Gee Solutions | Grades 9–12</p>
+      <p>${premium ? "Premium student access" : "Free account"}</p>
+    </section>
+
+    <nav class="app-nav">
+      <button data-tab="home">Home</button>
+      <button data-tab="notes">AI Notes</button>
+      <button data-tab="lessons">Lessons</button>
+      <button data-tab="practice">Practice</button>
+      <button data-tab="results">My Results</button>
+      <button data-tab="subscription">Subscription</button>
+      <button data-tab="logout">Logout</button>
+    </nav>
+
+    <div id="appContent"></div>
+  `);
+
+  document.querySelectorAll("[data-tab]").forEach(button => {
+    button.classList.toggle("active", button.dataset.tab === activeTab);
+
+    button.onclick = async () => {
+      if (button.dataset.tab === "logout") {
+        await logout();
+        return;
+      }
+
+      activeTab = button.dataset.tab;
+      dashboardShell();
+      await showTab();
+    };
+  });
+}
+
+function subjectOptions(grade) {
+  return (config.curriculum?.[grade] || [])
+    .map(s => `<option value="${escapeHTML(s)}">${escapeHTML(s)}</option>`)
+    .join("");
+}
+
+function gradeOptions() {
+  return ["9", "10", "11", "12"].map(g =>
+    `<option value="${g}">Grade ${g}</option>`
+  ).join("");
+}
+
+function learningSelector() {
+  return `
+    <label class="app-field">Grade
+      <select id="studyGrade">${gradeOptions()}</select>
+    </label>
+    <label class="app-field">Subject
+      <select id="studySubject">${subjectOptions("9")}</select>
+    </label>
+    <label class="app-field">Topic
+      <input id="studyTopic" required placeholder="Enter your learning topic">
+    </label>
+  `;
+}
+
+function connectSubjectSelector() {
+  $("studyGrade").onchange = () => {
+    $("studySubject").innerHTML = subjectOptions($("studyGrade").value);
+  };
+}
+
+async function showTab() {
+  const content = $("appContent");
+
+  if (activeTab === "home") {
+    content.innerHTML = `
+      <h2>Student dashboard</h2>
+      <div class="app-grid">
+        <section class="app-panel">
+          <h3>AI Study Notes</h3>
+          <p>Generate revision notes for your subjects.</p>
+          <button class="app-btn" data-go="notes">Open AI Notes</button>
+        </section>
+
+        <section class="app-panel">
+          <h3>Practice and Revision</h3>
+          <p>Answer questions and receive automatic marking.</p>
+          <button class="app-btn" data-go="practice">Start Practice</button>
+        </section>
+
+        <section class="app-panel">
+          <h3>My Results</h3>
+          <p>Review your previous answers and progress.</p>
+          <button class="app-btn" data-go="results">View Results</button>
+        </section>
+
+        <section class="app-panel">
+          <h3>My Subscription</h3>
+          <p>${premium ? "Your premium access is active." : "View available plans."}</p>
+          <button class="app-btn" data-go="subscription">View Plans</button>
+        </section>
+      </div>
+    `;
+
+    content.querySelectorAll("[data-go]").forEach(button => {
+      button.onclick = async () => {
+        activeTab = button.dataset.go;
+        dashboardShell();
+        await showTab();
+      };
+    });
+  }
+
+  if (activeTab === "notes") {
+    content.innerHTML = `
+      <section class="app-panel">
+        <h2>AI Revision Notes</h2>
+        <p>Generate study notes for your PNG curriculum subjects.</p>
+
+        ${learningSelector()}
+
+        <button id="generateNotes" class="app-btn">
+          Generate AI Notes
+        </button>
+
+        <div id="notesOutput"></div>
+      </section>
+    `;
+
+    connectSubjectSelector();
+
+    $("generateNotes").onclick = async () => {
+      const grade = $("studyGrade").value;
+      const subject = $("studySubject").value;
+      const topic = $("studyTopic").value.trim();
+
+      if (!topic) return notify("Please enter a topic.");
+
+      $("notesOutput").innerHTML =
+        "<p>Generating your notes. Please wait...</p>";
+
+      try {
+        const data = await api("/api/ai/notes", {
+          method: "POST",
+          body: JSON.stringify({ grade, subject, topic })
+        });
+
+        $("notesOutput").innerHTML = `
+          <div class="app-result">
+            <h3>Generated revision notes</h3>
+            <div class="app-note">${escapeHTML(data.notes)}</div>
+          </div>
+        `;
+      } catch (error) {
+        $("notesOutput").innerHTML =
+          `<p class="app-error">${escapeHTML(error.message)}</p>`;
+      }
+    };
+  }
+
+  if (activeTab === "lessons") {
+    content.innerHTML = `
+      <section class="app-panel">
+        <h2>My Learning Lessons</h2>
+        <div id="lessonList">Loading lessons...</div>
+      </section>
+    `;
+
+    try {
+      const data = await api("/api/lessons");
+
+      $("lessonList").innerHTML = data.lessons.length
+        ? data.lessons.map(lesson => `
+          <article class="app-question">
+            <p class="app-muted">
+              Grade ${escapeHTML(lesson.grade)} · ${escapeHTML(lesson.subject)}
+            </p>
+            <h3>${escapeHTML(lesson.title)}</h3>
+            <p><strong>${escapeHTML(lesson.topic)}</strong></p>
+            <div class="app-note">${escapeHTML(lesson.body)}</div>
+          </article>
+        `).join("")
+        : "<p>No lessons have been published yet.</p>";
+    } catch (error) {
+      $("lessonList").textContent = error.message;
+    }
+  }
+
+  if (activeTab === "practice") {
+    content.innerHTML = `
+      <section class="app-panel">
+        <h2>Practice and Revision</h2>
+        ${learningSelector()}
+        <button id="loadQuestions" class="app-btn">Load Questions</button>
+        <div id="questionList"></div>
+      </section>
+    `;
+
+    connectSubjectSelector();
+
+    $("loadQuestions").onclick = async () => {
+      const params = new URLSearchParams({
+        grade: $("studyGrade").value,
+        subject: $("studySubject").value,
+        topic: $("studyTopic").value.trim()
+      });
+
+      $("questionList").textContent = "Loading questions...";
+
+      try {
+        const data = await api("/api/questions?" + params);
+
+        selectedQuestions = data.questions;
+
+        if (!selectedQuestions.length) {
+          $("questionList").innerHTML =
+            "<p>No questions available for this topic yet.</p>";
+          return;
+        }
+
+        $("questionList").innerHTML = selectedQuestions.map((q, i) => `
+          <article class="app-question">
+            <p class="app-muted">
+              Question ${i + 1} · ${escapeHTML(q.marks)} mark(s)
+            </p>
+            <h3>${escapeHTML(q.prompt)}</h3>
+            ${
+              q.question_type === "mcq"
+                ? (q.options || []).map(option => `
+                  <label class="app-field">
+                    <input type="radio" name="answer${q.id}"
+                      value="${escapeHTML(option)}">
+                    ${escapeHTML(option)}
+                  </label>
+                `).join("")
+                : `<input id="answer${q.id}" placeholder="Your answer">`
+            }
+            <button class="app-btn" data-answer="${q.id}">
+              Submit Answer
+            </button>
+            <div id="feedback${q.id}"></div>
+          </article>
+        `).join("");
+
+        $("questionList").querySelectorAll("[data-answer]").forEach(button => {
+          button.onclick = async () => {
+            const id = Number(button.dataset.answer);
+            const q = selectedQuestions.find(item => item.id === id);
+
+            const selected = document.querySelector(
+              `input[name="answer${id}"]:checked`
+            );
+
+            const textInput = $("answer" + id);
+            const answer = selected ? selected.value : textInput?.value.trim();
+
+            if (!answer) return notify("Please enter or select an answer.");
+
+            button.disabled = true;
+
+            try {
+              const result = await api("/api/answer", {
+                method: "POST",
+                body: JSON.stringify({
+                  questionId: id,
+                  answer
+                })
+              });
+
+              $("feedback" + id).innerHTML = `
+                <div class="app-result">
+                  <h3 class="${result.correct ? "app-success" : "app-error"}">
+                    ${result.correct ? "Correct answer!" : "Not quite correct."}
+                  </h3>
+                  <p>Marks: ${result.marks} / ${result.totalMarks}</p>
+                  <p><strong>Correct answer:</strong>
+                    ${escapeHTML(result.correctAnswer)}</p>
+                  <p><strong>Explanation:</strong>
+                    ${escapeHTML(result.explanation)}</p>
+                </div>
+              `;
+            } catch (error) {
+              notify(error.message);
+              button.disabled = false;
+            }
+          };
+        });
+
+      } catch (error) {
+        $("questionList").textContent = error.message;
+      }
+    };
+  }
+
+  if (activeTab === "results") {
+    content.innerHTML = `
+      <section class="app-panel">
+        <h2>My Examination and Practice Results</h2>
+        <div id="resultList">Loading results...</div>
+      </section>
+    `;
+
+    try {
+      const data = await api("/api/results");
+
+      $("resultList").innerHTML = data.attempts.length
+        ? data.attempts.map(a => `
+          <article class="app-question">
+            <p><strong>Grade ${escapeHTML(a.grade)} · ${escapeHTML(a.subject)}</strong></p>
+            <p>${escapeHTML(a.prompt)}</p>
+            <p>Your answer: ${escapeHTML(a.submitted_answer)}</p>
+            <p class="${a.is_correct ? "app-success" : "app-error"}">
+              ${a.is_correct ? "Correct" : "Incorrect"}
+            </p>
+            <p class="app-muted">${new Date(a.created_at).toLocaleString()}</p>
+          </article>
+        `).join("")
+        : "<p>You have not submitted any answers yet.</p>";
+    } catch (error) {
+      $("resultList").textContent = error.message;
+    }
+  }
+
+  if (activeTab === "subscription") {
+    content.innerHTML = `
+      <section class="app-panel">
+        <h2>Student Subscription Plans</h2>
+        <p>${premium ? "Your premium subscription is active." : "Choose a plan to request premium access."}</p>
+
+        <div class="app-grid">
+          <article class="app-panel">
+            <h3>Monthly Plan</h3>
+            <div class="app-price">K${escapeHTML(config.monthlyPrice)}</div>
+            <p>30 days of premium access.</p>
+            <button class="app-btn" data-plan="monthly">Choose Monthly</button>
+          </article>
+
+          <article class="app-panel">
+            <h3>Annual Plan</h3>
+            <div class="app-price">K${escapeHTML(config.annualPrice)}</div>
+            <p>365 days of premium access.</p>
+            <button class="app-btn" data-plan="annual">Choose Annual</button>
+          </article>
+        </div>
+
+        <div class="app-result">
+          <h3>Payment instructions</h3>
+          <p>${escapeHTML(config.paymentInstructions)}</p>
+          <p class="app-muted">
+            Payment references are submitted for administrator verification.
+            Premium access is not activated until payment is verified.
+          </p>
+        </div>
+
+        <form id="paymentForm">
+          <label class="app-field">Subscription plan
+            <select name="plan">
+              <option value="monthly">Monthly</option>
+              <option value="annual">Annual</option>
+            </select>
+          </label>
+
+          <label class="app-field">Payment method
+            <select name="method">
+              <option value="BSP">BSP</option>
+              <option value="Mobile Money">Mobile Money</option>
+            </select>
+          </label>
+
+          <label class="app-field">Transaction reference
+            <input name="transactionRef" required>
+          </label>
+
+          <button class="app-btn" type="submit">
+            Submit Payment Reference
+          </button>
+        </form>
+
+        <div id="paymentFeedback"></div>
+      </section>
+    `;
+
+    document.querySelectorAll("[data-plan]").forEach(button => {
+      button.onclick = () => {
+        $("paymentForm").elements.plan.value = button.dataset.plan;
+        $("paymentForm").scrollIntoView({ behavior: "smooth" });
+      };
+    });
+
+    $("paymentForm").onsubmit = async e => {
+      e.preventDefault();
+
+      const values = Object.fromEntries(new FormData(e.target));
+
+      try {
+        const data = await api("/api/payment-request", {
+          method: "POST",
+          body: JSON.stringify(values)
+        });
+
+        $("paymentFeedback").innerHTML = `
+          <p class="app-success">
+            ${escapeHTML(data.message)}
+            Request number: ${escapeHTML(data.request.id)}
+          </p>
+        `;
+      } catch (error) {
+        notify(error.message);
+      }
+    };
+  }
+}
+
+async function loadDashboard() {
+  showLoading("Opening your student dashboard...");
+
+  const data = await api("/api/me");
+  currentUser = data.user;
+  premium = data.premium;
+  activeTab = "home";
+
+  dashboardShell();
+  await showTab();
+}
+
+async function logout() {
+  try {
+    await api("/api/logout", { method: "POST", body: "{}" });
+  } catch (error) {
+    console.error(error);
+  }
+
+  currentUser = null;
+  premium = false;
+  authScreen("login");
+}
+
+async function start() {
+  injectDesign();
+
+  try {
+    await loadConfig();
+
+    try {
+      await loadDashboard();
+    } catch (error) {
+      if (error.message.includes("log in")) {
+        authScreen("login");
+      } else {
+        authScreen("login");
+        console.error(error);
+      }
+    }
+  } catch (error) {
+    page(`
+      <section class="app-panel">
+        <h2>Application connection problem</h2>
+        <p>${escapeHTML(error.message)}</p>
+        <button class="app-btn" onclick="location.reload()">Try again</button>
+      </section>
+    `);
+  }
+}
+
+start();
