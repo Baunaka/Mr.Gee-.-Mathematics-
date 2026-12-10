@@ -1,0 +1,16 @@
+
+{
+  "name": "mr-gee-mathematics-ai",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^5.1.0",
+    "openai": "^5.0.0",
+    "cors": "^2.8.5",
+    "express-rate-limit": "^8.0.0"
+  }
+}
