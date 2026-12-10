@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#102c50">
+<title>Mr. Gee Solutions | Mathematics Notes</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brandmark">M</div>
+  <div><strong>MR. GEE SOLUTIONS</strong><small>PNG MATHEMATICS LEARNING</small></div>
+  <button id="installBtn" class="outline hidden">Install app</button>
+</header>
+<main>
+  <section class="hero">
+    <p class="eyebrow">GRADES 9–12</p>
+    <h1>Mathematics Summary Notes</h1>
+    <p>Learn • Understand • Practise • Succeed</p>
+    <div class="hero-tags"><span>General Mathematics</span><span>Advanced Mathematics</span></div>
+  </section>
+
+  <section class="toolbar">
+    <div>
+      <h2>My notes</h2>
+      <p class="muted">Create, organise and print your learning materials.</p>
+    </div>
+    <button id="newNoteBtn" class="primary">+ Create note</button>
+  </section>
+
+  <section class="filters">
+    <label>Grade
+      <select id="gradeFilter">
+        <option value="all">All grades</option><option>Grade 9</option><option>Grade 10</option><option>Grade 11</option><option>Grade 12</option>
+      </select>
+    </label>
+    <label>Pathway
+      <select id="pathFilter">
+        <option value="all">All pathways</option><option>General Mathematics</option><option>Advanced Mathematics</option>
+      </select>
+    </label>
+    <label class="search">Search notes
+      <input id="searchInput" type="search" placeholder="Search title or topic">
+    </label>
+  </section>
+
+  <section id="notesGrid" class="notes-grid" aria-live="polite"></section>
+
+  <section class="info-panel">
+    <h2>Curriculum sections</h2>
+    <div class="curriculum">
+      <article><h3>Grade 9</h3><p>General Mathematics</p></article>
+      <article><h3>Grade 10</h3><p>General Mathematics</p></article>
+      <article><h3>Grade 11</h3><p>General and Advanced Mathematics</p></article>
+      <article><h3>Grade 12</h3><p>General and Advanced Mathematics</p></article>
+    </div>
+    <p class="muted note">Topic lists should be checked against the current PNG NDoE syllabus before publishing as official curriculum coverage.</p>
+  </section>
+  <footer>© Mr. Gee Solutions · Mathematics Notes Platform</footer>
+</main>
+
+<dialog id="noteDialog">
+  <form id="noteForm" method="dialog">
+    <div class="dialog-head"><div><p class="eyebrow">NOTE EDITOR</p><h2 id="dialogTitle">Create summary note</h2></div><button type="button" id="closeDialog" class="icon-btn" aria-label="Close">×</button></div>
+    <input type="hidden" id="noteId">
+    <div class="form-grid">
+      <label>Grade<select id="grade" required><option>Grade 9</option><option>Grade 10</option><option>Grade 11</option><option>Grade 12</option></select></label>
+      <label>Pathway<select id="pathway" required><option>General Mathematics</option><option>Advanced Mathematics</option></select></label>
+    </div>
+    <label>Topic / title<input id="title" required placeholder="e.g. Introduction to quadratic functions"></label>
+    <label>Short summary<textarea id="summary" rows="3" placeholder="Write the key ideas in your own words..."></textarea></label>
+    <label>Important formulas<textarea id="formulas" rows="3" placeholder="Enter formulas and explain the symbols..."></textarea></label>
+    <label>Worked example and solution<textarea id="example" rows="5" placeholder="Show each step clearly..."></textarea></label>
+    <label>Practice questions<textarea id="practice" rows="4" placeholder="Add questions for students..."></textarea></label>
+    <p class="muted small">Notes are saved in this browser on this device. Use Print / Save as PDF to make a PDF copy.</p>
+    <div class="dialog-actions"><button type="button" class="outline" id="cancelBtn">Cancel</button><button type="submit" class="primary">Save note</button></div>
+  </form>
+</dialog>
+<script src="app.js"></script>
+</body>
+      </html>
