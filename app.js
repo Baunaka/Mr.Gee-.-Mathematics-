@@ -1,324 +1,42 @@
-
-"use strict";
-
-// MR. GEE SOLUTIONS - MATHEMATICS NOTES APP
-
-const STORAGE_KEY = "mrGeeMathematicsNotes";
-
-const newNoteBtn = document.getElementById("newNoteBtn");
-const noteDialog = document.getElementById("noteDialog");
-const noteForm = document.getElementById("noteForm");
-const notesGrid = document.getElementById("notesGrid");
-const closeDialog = document.getElementById("closeDialog");
-const cancelBtn = document.getElementById("cancelBtn");
-
-const gradeFilter = document.getElementById("gradeFilter");
-const pathFilter = document.getElementById("pathFilter");
-const searchInput = document.getElementById("searchInput");
-
-const fields = {
-    id: document.getElementById("noteId"),
-    grade: document.getElementById("grade"),
-    pathway: document.getElementById("pathway"),
-    title: document.getElementById("title"),
-    summary: document.getElementById("summary"),
-    formulas: document.getElementById("formulas"),
-    example: document.getElementById("example"),
-    practice: document.getElementById("practice")
-};
-
-let notes = [];
-
-try {
-    notes = JSON.parse(localStorage.getItem(STORAGE_KEY)) || [];
-    if (!Array.isArray(notes)) notes = [];
-} catch (error) {
-    notes = [];
+const $=id=>document.getElementById(id);
+const STORAGE_KEY="mrGeeMathNotesV1";
+let notes=JSON.parse(localStorage.getItem(STORAGE_KEY)||"[]");
+let deferredInstall=null;
+const dialog=$("noteDialog");
+function save(){localStorage.setItem(STORAGE_KEY,JSON.stringify(notes));render()}
+function escapeHtml(s=""){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+function render(){
+ const grade=$("gradeFilter").value,path=$("pathFilter").value,q=$("searchInput").value.toLowerCase();
+ const filtered=notes.filter(n=>(grade==="all"||n.grade===grade)&&(path==="all"||n.pathway===path)&&[n.title,n.summary,n.grade,n.pathway].join(" ").toLowerCase().includes(q));
+ $("notesGrid").innerHTML=filtered.length?filtered.map(n=>`<article class="note-card">
+ <div class="meta">${escapeHtml(n.grade)} · ${escapeHtml(n.pathway)}</div><h3>${escapeHtml(n.title)}</h3><p>${escapeHtml(n.summary||"No summary added yet.")}</p>
+ <div class="card-actions"><button class="outline" data-edit="${n.id}">Edit</button><button class="outline" data-print="${n.id}">Print / PDF</button><button class="outline" data-delete="${n.id}">Delete</button></div></article>`).join(""):`<div class="empty"><strong>No notes found yet.</strong><br>Create your first mathematics summary note.</div>`;
 }
-
-// SAVE NOTES
-function saveNotes() {
-    try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(notes));
-        return true;
-    } catch (error) {
-        alert("Unable to save notes. Your device storage may be full.");
-        return false;
-    }
+function resetForm(){ $("noteForm").reset();$("noteId").value="";$("dialogTitle").textContent="Create summary note"}
+function openEditor(note){
+ resetForm();
+ if(note){$("dialogTitle").textContent="Edit summary note";$("noteId").value=note.id;["grade","pathway","title","summary","formulas","example","practice"].forEach(k=>$(k).value=note[k]||"")}
+ dialog.showModal();
 }
-
-// OPEN NEW NOTE
-function openNewNote() {
-    noteForm.reset();
-    fields.id.value = "";
-    document.getElementById("dialogTitle").textContent =
-        "Create summary note";
-
-    noteDialog.showModal();
-    fields.title.focus();
-}
-
-newNoteBtn.addEventListener("click", openNewNote);
-
-// CLOSE DIALOG
-function closeEditor() {
-    noteDialog.close();
-}
-
-closeDialog.addEventListener("click", closeEditor);
-cancelBtn.addEventListener("click", closeEditor);
-
-// SAVE OR UPDATE NOTE
-noteForm.addEventListener("submit", function(event) {
-    event.preventDefault();
-
-    const title = fields.title.value.trim();
-
-    if (!title) {
-        alert("Please enter a topic or title.");
-        fields.title.focus();
-        return;
-    }
-
-    const note = {
-        id: fields.id.value || (
-            Date.now().toString() + Math.random().toString(36).slice(2)
-        ),
-        grade: fields.grade.value,
-        pathway: fields.pathway.value,
-        title: title,
-        summary: fields.summary.value.trim(),
-        formulas: fields.formulas.value.trim(),
-        example: fields.example.value.trim(),
-        practice: fields.practice.value.trim(),
-        updated: new Date().toLocaleString()
-    };
-
-    const existingIndex = notes.findIndex(
-        item => item.id === note.id
-    );
-
-    if (existingIndex >= 0) {
-        notes[existingIndex] = note;
-    } else {
-        notes.unshift(note);
-    }
-
-    if (saveNotes()) {
-        noteDialog.close();
-        renderNotes();
-    }
+$("newNoteBtn").addEventListener("click",()=>openEditor());
+$("closeDialog").addEventListener("click",()=>dialog.close());
+$("cancelBtn").addEventListener("click",()=>dialog.close());
+$("noteForm").addEventListener("submit",e=>{
+ e.preventDefault();
+ const id=$("noteId").value||String(Date.now());
+ const n={id,...Object.fromEntries(["grade","pathway","title","summary","formulas","example","practice"].map(k=>[k,$(k).value.trim()]))};
+ const i=notes.findIndex(x=>x.id===id);if(i>=0)notes[i]=n;else notes.unshift(n);
+ save();dialog.close();
 });
-
-// CREATE TEXT ELEMENT SAFELY
-function addText(parent, tag, value, className = "") {
-    const element = document.createElement(tag);
-    element.textContent = value || "";
-    if (className) element.className = className;
-    parent.appendChild(element);
-    return element;
-}
-
-// RENDER NOTES
-function renderNotes() {
-    notesGrid.replaceChildren();
-
-    const search = searchInput.value.toLowerCase().trim();
-    const selectedGrade = gradeFilter.value;
-    const selectedPath = pathFilter.value;
-
-    const filteredNotes = notes.filter(note => {
-        const matchesGrade =
-            selectedGrade === "all" ||
-            note.grade === selectedGrade;
-
-        const matchesPath =
-            selectedPath === "all" ||
-            note.pathway === selectedPath;
-
-        const searchable = [
-            note.title,
-            note.summary,
-            note.formulas,
-            note.example,
-            note.practice
-        ].join(" ").toLowerCase();
-
-        const matchesSearch = searchable.includes(search);
-
-        return matchesGrade && matchesPath && matchesSearch;
-    });
-
-    if (filteredNotes.length === 0) {
-        addText(
-            notesGrid,
-            "p",
-            "No notes found. Tap Create Note to add your first mathematics note.",
-            "muted"
-        );
-        return;
-    }
-
-    filteredNotes.forEach(note => {
-        const card = document.createElement("article");
-        card.className = "note-card";
-
-        addText(card, "p", note.grade + " • " + note.pathway, "eyebrow");
-        addText(card, "h3", note.title);
-        addText(card, "p", note.summary, "muted");
-
-        if (note.formulas) {
-            addText(card, "h4", "Important formulas");
-            addText(card, "p", note.formulas);
-        }
-
-        if (note.example) {
-            addText(card, "h4", "Worked example and solution");
-            addText(card, "p", note.example);
-        }
-
-        if (note.practice) {
-            addText(card, "h4", "Practice questions");
-            addText(card, "p", note.practice);
-        }
-
-        addText(card, "small", "Updated: " + (note.updated || ""));
-
-        const actions = document.createElement("div");
-        actions.className = "note-actions";
-
-        const editBtn = document.createElement("button");
-        editBtn.type = "button";
-        editBtn.className = "outline";
-        editBtn.textContent = "Edit";
-        editBtn.addEventListener("click", () => editNote(note.id));
-
-        const deleteBtn = document.createElement("button");
-        deleteBtn.type = "button";
-        deleteBtn.className = "outline";
-        deleteBtn.textContent = "Delete";
-        deleteBtn.addEventListener("click", () => deleteNote(note.id));
-
-        const printBtn = document.createElement("button");
-        printBtn.type = "button";
-        printBtn.className = "primary";
-        printBtn.textContent = "Print / PDF";
-        printBtn.addEventListener("click", () => printNote(note));
-
-        actions.append(editBtn, deleteBtn, printBtn);
-        card.appendChild(actions);
-
-        notesGrid.appendChild(card);
-    });
-}
-
-// EDIT NOTE
-function editNote(id) {
-    const note = notes.find(item => item.id === id);
-    if (!note) return;
-
-    fields.id.value = note.id;
-    fields.grade.value = note.grade;
-    fields.pathway.value = note.pathway;
-    fields.title.value = note.title;
-    fields.summary.value = note.summary;
-    fields.formulas.value = note.formulas;
-    fields.example.value = note.example;
-    fields.practice.value = note.practice;
-
-    document.getElementById("dialogTitle").textContent =
-        "Edit summary note";
-
-    noteDialog.showModal();
-}
-
-// DELETE NOTE
-function deleteNote(id) {
-    const confirmed = confirm(
-        "Are you sure you want to delete this mathematics note?"
-    );
-
-    if (!confirmed) return;
-
-    const oldNotes = notes;
-    notes = notes.filter(note => note.id !== id);
-
-    if (!saveNotes()) {
-        notes = oldNotes;
-        return;
-    }
-
-    renderNotes();
-}
-
-// PRINT NOTE
-function printNote(note) {
-    const printWindow = window.open("", "_blank");
-
-    if (!printWindow) {
-        alert("Please allow pop-ups to print your note.");
-        return;
-    }
-
-    const escapeHTML = value => String(value || "").replace(
-        /[&<>"']/g,
-        char => ({
-            "&": "&amp;",
-            "<": "&lt;",
-            ">": "&gt;",
-            '"': "&quot;",
-            "'": "&#39;"
-        })[char]
-    );
-
-    printWindow.document.write(`
-        <!doctype html>
-        <html>
-        <head>
-            <title>${escapeHTML(note.title)}</title>
-            <style>
-                body {
-                    font-family: Arial, sans-serif;
-                    max-width: 800px;
-                    margin: 40px auto;
-                    line-height: 1.7;
-                    padding: 20px;
-                }
-                h1, h2 { color: #102c50; }
-                pre {
-                    white-space: pre-wrap;
-                    font-family: Arial, sans-serif;
-                }
-            </style>
-        </head>
-        <body>
-            <h1>MR. GEE SOLUTIONS</h1>
-            <h2>${escapeHTML(note.title)}</h2>
-            <p>${escapeHTML(note.grade)} - ${escapeHTML(note.pathway)}</p>
-            <h3>Short Summary</h3>
-            <pre>${escapeHTML(note.summary)}</pre>
-            <h3>Important Formulas</h3>
-            <pre>${escapeHTML(note.formulas)}</pre>
-            <h3>Worked Example and Solution</h3>
-            <pre>${escapeHTML(note.example)}</pre>
-            <h3>Practice Questions</h3>
-            <pre>${escapeHTML(note.practice)}</pre>
-            <hr>
-            <p>© Mr. Gee Solutions</p>
-        </body>
-        </html>
-    `);
-
-    printWindow.document.close();
-    printWindow.onload = () => printWindow.print();
-}
-
-// SEARCH AND FILTER
-searchInput.addEventListener("input", renderNotes);
-gradeFilter.addEventListener("change", renderNotes);
-pathFilter.addEventListener("change", renderNotes);
-
-// INITIALISE APPLICATION
-renderNotes();
-
-console.log("Mr. Gee Solutions Mathematics App is ready!");
+["gradeFilter","pathFilter","searchInput"].forEach(id=>$(id).addEventListener("input",render));
+$("notesGrid").addEventListener("click",e=>{
+ const edit=e.target.dataset.edit,del=e.target.dataset.delete,print=e.target.dataset.print;
+ if(edit){openEditor(notes.find(n=>n.id===edit))}
+ if(del&&confirm("Delete this note from this device?")){notes=notes.filter(n=>n.id!==del);save()}
+ if(print){const n=notes.find(x=>x.id===print);const w=window.open("","_blank");if(!w){alert("Please allow pop-ups to print this note.");return}
+ w.document.write(`<html><head><title>${escapeHtml(n.title)}</title><style>body{font:16px Arial;max-width:800px;margin:40px auto;line-height:1.5}h1{color:#102c50}h2{font-size:18px;margin-top:24px}pre{white-space:pre-wrap;font:inherit}</style></head><body><h1>${escapeHtml(n.title)}</h1><p>${escapeHtml(n.grade)} · ${escapeHtml(n.pathway)}</p><h2>Summary</h2><pre>${escapeHtml(n.summary)}</pre><h2>Important formulas</h2><pre>${escapeHtml(n.formulas)}</pre><h2>Worked example and solution</h2><pre>${escapeHtml(n.example)}</pre><h2>Practice questions</h2><pre>${escapeHtml(n.practice)}</pre><script>window.onload=()=>window.print()<\/script></body></html>`);w.document.close()}
+});
+if("serviceWorker" in navigator)window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(()=>{}));
+window.addEventListener("beforeinstallprompt",e=>{e.preventDefault();deferredInstall=e;$("installBtn").classList.remove("hidden")});
+$("installBtn").addEventListener("click",async()=>{if(!deferredInstall)return;deferredInstall.prompt();await deferredInstall.userChoice;deferredInstall=null;$("installBtn").classList.add("hidden")});
+render();

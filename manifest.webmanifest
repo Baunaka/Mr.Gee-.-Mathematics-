@@ -1,0 +1,10 @@
+{
+  "name": "Mr. Gee Solutions Mathematics Notes",
+  "short_name": "Mr Gee Maths",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#f4f7fb",
+  "theme_color": "#102c50",
+  "description": "Mathematics summary notes for PNG Grades 9\u201312",
+  "icons": []
+}
